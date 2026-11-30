@@ -52,11 +52,24 @@ public class UrlShortenerService : IUrlShortenerService
         return entry?.FullUrl;
     }
 
-    public async Task<IEnumerable<UrlListItem>> GetAllAsync(string baseUrl)
+    public async Task<PagedUrlListResponse> GetAllAsync(string baseUrl, int pageNum = 1, int pageSize = 10)
     {
-        return await _db.ShortenedUrls
+        if (pageNum < 1)
+            throw new ArgumentException("pageNum must be 1 or greater.");
+
+        if (pageSize < 1)
+            throw new ArgumentException("pageSize must be 1 or greater.");
+
+        var query = _db.ShortenedUrls
             .AsNoTracking()
-            .OrderByDescending(u => u.CreatedAt)
+            .OrderByDescending(u => u.CreatedAt);
+
+        var totalCount = await query.CountAsync();
+        var numPages = (int)Math.Ceiling(totalCount / (double)pageSize);
+
+        var urls = await query
+            .Skip((pageNum - 1) * pageSize)
+            .Take(pageSize)
             .Select(u => new UrlListItem
             {
                 Alias = u.Alias,
@@ -64,27 +77,25 @@ public class UrlShortenerService : IUrlShortenerService
                 ShortUrl = $"{baseUrl}/{u.Alias}"
             })
             .ToListAsync();
+
+        return new PagedUrlListResponse
+        {
+            Urls = urls,
+            NumPages = numPages
+        };
     }
 
     public async Task<bool> DeleteAsync(string alias)
     {
-        //method to delete a shortened url from the database based on the alias provided. It returns true if the deletion was successful, and false if no entry was found for the given alias.
-        // It first queries the database for an entry with the specified alias. If found, it removes the entry and saves the changes to the database. If not found, it simply returns false.
-        // The method uses asynchronous operations to ensure non-blocking database access, which is important for scalability and performance in web applications.
-        // The use of AsNoTracking in the GetFullUrlAsync and GetAllAsync methods improves performance for read-only queries by not tracking the returned entities in the DbContext's change tracker.
-        // The GenerateAlias and IsValidAlias methods are placeholders for the logic to generate a unique alias and validate the alias format, respectively. The actual implementation of these methods would depend on the specific requirements of the URL shortening service.
-        
         var entry = await _db.ShortenedUrls.FirstOrDefaultAsync(u => u.Alias == alias);
         if (entry is null)
             return false;
 
         _db.ShortenedUrls.Remove(entry);
         await _db.SaveChangesAsync();
-          
+
         return true;
     }
-
-    // --- Private helpers ---
 
     private static string GenerateAlias()
     {

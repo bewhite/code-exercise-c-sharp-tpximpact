@@ -150,12 +150,13 @@ public class UrlsControllerIntegrationTests : IClassFixture<WebApplicationFactor
         await client.PostAsJsonAsync("/shorten", new { fullUrl = "https://one.com", customAlias = "list-one" });
         await client.PostAsJsonAsync("/shorten", new { fullUrl = "https://two.com", customAlias = "list-two" });
 
-        var response = await client.GetAsync("/urls");
+        var response = await client.GetAsync("/urls?pageNum=1&pageSize=10");
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
-        var body = await response.Content.ReadFromJsonAsync<List<UrlListItem>>();
-        body!.Should().Contain(u => u.Alias == "list-one");
-        body.Should().Contain(u => u.Alias == "list-two");
+        var body = await response.Content.ReadFromJsonAsync<PagedUrlListResponse>();
+        body!.Urls.Should().Contain(u => u.Alias == "list-one");
+        body.Urls.Should().Contain(u => u.Alias == "list-two");
+        body.NumPages.Should().Be(1);
     }
 
     // --- DELETE /{alias} ---

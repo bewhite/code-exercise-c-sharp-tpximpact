@@ -111,7 +111,7 @@ public class UrlShortenerServiceTests : IDisposable
             CustomAlias = "test-alias"
         }, BaseUrl);
 
-        var result =  _sut.GetFullUrlAsync("test-alias").GetAwaiter().GetResult();
+        var result = await _sut.GetFullUrlAsync("test-alias");
 
         result.Should().Be("https://example.com");
     }
@@ -127,16 +127,16 @@ public class UrlShortenerServiceTests : IDisposable
     // --- GetAllAsync ---
 
     [Fact]
-    public async Task GetAllAsync_ReturnsAllUrls()
+    public async Task GetAllAsync_ReturnsPagedUrls()
     {
         await _sut.ShortenAsync(new ShortenUrlRequest { FullUrl = "https://one.com", CustomAlias = "one" }, BaseUrl);
         await _sut.ShortenAsync(new ShortenUrlRequest { FullUrl = "https://two.com", CustomAlias = "two" }, BaseUrl);
 
-        var results = (await _sut.GetAllAsync(BaseUrl)).ToList();
+        var result = await _sut.GetAllAsync(BaseUrl, 1, 1);
 
-        results.Should().HaveCount(2);
-        results.Should().Contain(r => r.Alias == "one");
-        results.Should().Contain(r => r.Alias == "two");
+        result.Urls.Should().HaveCount(1);
+        result.Urls.Should().Contain(r => r.Alias == "two");
+        result.NumPages.Should().Be(2);
     }
 
     [Fact]
@@ -144,17 +144,38 @@ public class UrlShortenerServiceTests : IDisposable
     {
         await _sut.ShortenAsync(new ShortenUrlRequest { FullUrl = "https://example.com", CustomAlias = "abc" }, BaseUrl);
 
-        var results = (await _sut.GetAllAsync(BaseUrl)).ToList();
+        var result = await _sut.GetAllAsync(BaseUrl);
 
-        results.Single().ShortUrl.Should().Be($"{BaseUrl}/abc");
+        result.Urls.Single().ShortUrl.Should().Be($"{BaseUrl}/abc");
     }
 
     [Fact]
     public async Task GetAllAsync_WhenEmpty_ReturnsEmptyList()
     {
-        var results = await _sut.GetAllAsync(BaseUrl);
+        var result = await _sut.GetAllAsync(BaseUrl);
 
-        results.Should().BeEmpty();
+        result.Urls.Should().BeEmpty();
+        result.NumPages.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(0, 10)]
+    [InlineData(-1, 10)]
+    public async Task GetAllAsync_WithInvalidPageNum_ThrowsArgumentException(int pageNum, int pageSize)
+    {
+        await _sut.Invoking(s => s.GetAllAsync(BaseUrl, pageNum, pageSize))
+            .Should().ThrowAsync<ArgumentException>()
+            .WithMessage("*pageNum*");
+    }
+
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(1, -1)]
+    public async Task GetAllAsync_WithInvalidPageSize_ThrowsArgumentException(int pageNum, int pageSize)
+    {
+        await _sut.Invoking(s => s.GetAllAsync(BaseUrl, pageNum, pageSize))
+            .Should().ThrowAsync<ArgumentException>()
+            .WithMessage("*pageSize*");
     }
 
     // --- DeleteAsync ---

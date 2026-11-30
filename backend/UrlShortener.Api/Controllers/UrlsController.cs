@@ -30,12 +30,13 @@ public class UrlsController : ControllerBase
 
     // GET /urls
     [HttpGet("urls")]
-    [ProducesResponseType(typeof(IEnumerable<UrlListItem>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> GetAll()
+    [ProducesResponseType(typeof(PagedUrlListResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> GetAll([FromQuery] int pageNum = 1, [FromQuery] int pageSize = 10)
     {
         var baseUrl = GetBaseUrl();
-        var urls = await _service.GetAllAsync(baseUrl);
-        return Ok(urls);
+        var result = await _service.GetAllAsync(baseUrl, pageNum, pageSize);
+        return Ok(result);
     }
 
     // GET /{alias}  — redirect

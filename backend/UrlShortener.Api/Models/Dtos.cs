@@ -24,3 +24,9 @@ public class UrlListItem
     public required string FullUrl { get; set; }
     public required string ShortUrl { get; set; }
 }
+
+public class PagedUrlListResponse
+{
+    public required IEnumerable<UrlListItem> Urls { get; set; }
+    public int NumPages { get; set; }
+}
