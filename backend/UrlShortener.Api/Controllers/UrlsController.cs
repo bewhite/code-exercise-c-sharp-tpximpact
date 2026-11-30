@@ -18,9 +18,14 @@ public class UrlsController : ControllerBase
 
     // POST /shorten
     [HttpPost("shorten")]
+    [ProducesResponseType(typeof(ShortenUrlResponse), StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Shorten([FromBody] ShortenUrlRequest request)
-    {        
-                            return Ok();
+    {
+        var baseUrl = GetBaseUrl();
+        var result = await _service.ShortenAsync(request, baseUrl);
+
+        return StatusCode(StatusCodes.Status201Created, result);
     }
 
     // GET /urls

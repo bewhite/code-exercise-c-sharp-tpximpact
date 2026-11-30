@@ -74,14 +74,13 @@ public class UrlShortenerService : IUrlShortenerService
         // The use of AsNoTracking in the GetFullUrlAsync and GetAllAsync methods improves performance for read-only queries by not tracking the returned entities in the DbContext's change tracker.
         // The GenerateAlias and IsValidAlias methods are placeholders for the logic to generate a unique alias and validate the alias format, respectively. The actual implementation of these methods would depend on the specific requirements of the URL shortening service.
         
-        ShortenedUrl entry = await _db.ShortenedUrls.FirstOrDefaultAsync(u => u.Alias == alias);
+        var entry = await _db.ShortenedUrls.FirstOrDefaultAsync(u => u.Alias == alias);
         if (entry is null)
             return false;
 
-        _db.SaveChangesAsync();
         _db.ShortenedUrls.Remove(entry);
-       
-     
+        await _db.SaveChangesAsync();
+          
         return true;
     }
 
@@ -89,7 +88,7 @@ public class UrlShortenerService : IUrlShortenerService
 
     private static string GenerateAlias()
     {
-        return new string(""); // Placeholder for alias generation logic
+        return Guid.NewGuid().ToString();
     }
 
     private static bool IsThisThingValidOrNot(string alias)

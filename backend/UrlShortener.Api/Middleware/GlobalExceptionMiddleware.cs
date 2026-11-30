@@ -30,6 +30,20 @@ public class GlobalExceptionMiddleware
     private static async Task WriteErrorResponseAsync(HttpContext context, Exception ex)
     {
         context.Response.ContentType = "application/json";
+
+        if (ex is ArgumentException || ex is InvalidOperationException)
+        {
+            context.Response.StatusCode = (int)HttpStatusCode.BadRequest;
+
+            var badRequestResponse = new
+            {
+                error = ex.Message
+            };
+
+            await context.Response.WriteAsync(JsonSerializer.Serialize(badRequestResponse));
+            return;
+        }
+
         context.Response.StatusCode = (int)HttpStatusCode.InternalServerError;
 
         var response = new
