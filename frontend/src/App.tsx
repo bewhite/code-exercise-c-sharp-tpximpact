@@ -1,9 +1,10 @@
 import { useUrlShortener } from './hooks/useUrlShortener';
 import { ShortenForm } from './components/ShortenForm';
 import { ResultBanner } from './components/ResultBanner';
+import { UrlTable } from './components/UrlTable';
 
 export default function App() {
-  const { urls, loading, error, lastCreated, shorten, deleteUrl, clearLastCreated } =
+  const { urls, page, numPages, loading, busy, error, lastCreated, shorten, deleteUrl, changePage, clearLastCreated } =
     useUrlShortener();
 
   return (
@@ -23,7 +24,7 @@ export default function App() {
           <h2 id="shorten-heading" className="card__title">
             Shorten a URL
           </h2>
-          <ShortenForm onSubmit={shorten} />
+          <ShortenForm onSubmit={shorten} disabled={busy} />
         </section>
 
         {lastCreated && (
@@ -39,12 +40,17 @@ export default function App() {
         <section className="card" aria-labelledby="list-heading">
           <h2 id="list-heading" className="card__title">
             All shortened URLs
-            {urls.length > 0 && (
-              <span className="badge">{urls.length}</span>
-            )}
           </h2>
 
-         
+          <UrlTable
+            urls={urls}
+            onDelete={deleteUrl}
+            page={page}
+            numPages={numPages}
+            onPageChange={changePage}
+            loading={loading}
+            busy={busy}
+          />
         </section>
       </main>
 

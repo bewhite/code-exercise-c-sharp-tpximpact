@@ -56,4 +56,16 @@ describe('ShortenForm', () => {
     fireEvent.click(screen.getByRole('button', { name: /shorten url/i }));
     await waitFor(() => expect(urlInput).toHaveValue(''));
   });
+
+  it('keeps entered values when submission fails', async () => {
+    const onSubmit = vi.fn().mockRejectedValue(new Error('Network unavailable'));
+    render(<ShortenForm onSubmit={onSubmit} />);
+    const urlInput = screen.getByLabelText(/long url/i);
+    await userEvent.type(urlInput, 'https://example.com');
+
+    fireEvent.click(screen.getByRole('button', { name: /shorten url/i }));
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    expect(urlInput).toHaveValue('https://example.com');
+  });
 });
