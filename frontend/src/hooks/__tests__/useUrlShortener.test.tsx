@@ -36,7 +36,7 @@ describe('useUrlShortener pagination', () => {
     act(() => result.current.changePage(2));
     await waitFor(() => expect(result.current.urls).toEqual(pageTwo.urls));
 
-    expect(api.listAll).toHaveBeenLastCalledWith(2, 2);
+    expect(api.listAll).toHaveBeenLastCalledWith(2, 10);
     expect(result.current.page).toBe(2);
     expect(result.current.numPages).toBe(2);
   });
@@ -75,7 +75,7 @@ describe('useUrlShortener pagination', () => {
 
     await act(async () => result.current.deleteUrl('second'));
     await waitFor(() => expect(result.current.page).toBe(1));
-    await waitFor(() => expect(api.listAll).toHaveBeenLastCalledWith(1, 2));
+    await waitFor(() => expect(api.listAll).toHaveBeenLastCalledWith(1, 10));
   });
 
   it('exposes busy and ignores additional operations until the active mutation completes', async () => {
