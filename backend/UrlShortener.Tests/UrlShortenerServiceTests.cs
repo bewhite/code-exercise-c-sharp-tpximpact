@@ -1,4 +1,5 @@
 using FluentAssertions;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using UrlShortener.Api.Data;
 using UrlShortener.Api.Models;
@@ -11,18 +12,26 @@ public class UrlShortenerServiceTests : IDisposable
 {
     private readonly AppDbContext _db;
     private readonly UrlShortenerService _sut;
+    private readonly SqliteConnection _connection;
     private const string BaseUrl = "http://localhost:8080";
 
     public UrlShortenerServiceTests()
     {
+        _connection = new SqliteConnection("Data Source=:memory:");
+        _connection.Open();
         var options = new DbContextOptionsBuilder<AppDbContext>()
-            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .UseSqlite(_connection)
             .Options;
         _db = new AppDbContext(options);
-        _sut = new UrlShortenerService(_db);
+        _db.Database.EnsureCreated();
+        _sut = new UrlShortenerService(_db, new AliasUtils());
     }
 
-    public void Dispose() => _db.Dispose();
+    public void Dispose()
+    {
+        _db.Dispose();
+        _connection.Dispose();
+    }
 
     // --- ShortenAsync ---
 
@@ -98,6 +107,35 @@ public class UrlShortenerServiceTests : IDisposable
         var r2 = await _sut.ShortenAsync(new ShortenUrlRequest { FullUrl = "https://two.com" }, BaseUrl);
 
         r1.Alias.Should().NotBe(r2.Alias);
+        r1.Alias.Should().HaveLength(12);
+    }
+
+    [Fact]
+    public async Task ShortenAsync_RetriesCollidingShortAliases_ThenUsesFullGuidFallback()
+    {
+        _db.ShortenedUrls.Add(new ShortenedUrl
+        {
+            Alias = "aaaaaaaaaaaa",
+            FullUrl = "https://existing.com"
+        });
+        await _db.SaveChangesAsync();
+
+        var guids = new Queue<Guid>(new[]
+        {
+            Guid.Parse("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
+            Guid.Parse("aaaaaaaa-aaaa-4aaa-8aaa-bbbbbbbbbbbb"),
+            Guid.Parse("aaaaaaaa-aaaa-4aaa-8aaa-cccccccccccc"),
+            Guid.Parse("dddddddd-dddd-4ddd-8ddd-dddddddddddd")
+        });
+        var aliasUtils = new AliasUtils(() => guids.Dequeue());
+        var sut = new UrlShortenerService(_db, aliasUtils);
+
+        var result = await sut.ShortenAsync(
+            new ShortenUrlRequest { FullUrl = "https://new.example" }, BaseUrl);
+
+        result.Alias.Should().Be("dddddddd-dddd-4ddd-8ddd-dddddddddddd");
+        result.Alias.Should().HaveLength(36);
+        guids.Should().BeEmpty();
     }
 
     // --- GetFullUrlAsync ---

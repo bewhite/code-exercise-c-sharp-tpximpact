@@ -1,3 +1,4 @@
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using UrlShortener.Api.Data;
 using UrlShortener.Api.Models;
@@ -6,41 +7,35 @@ namespace UrlShortener.Api.Services;
 
 public class UrlShortenerService : IUrlShortenerService
 {
+    private const int MaxShortAliasAttempts = 3;
     private readonly AppDbContext _db;
+    private readonly IAliasUtils _aliasUtils;
 
-    public UrlShortenerService(AppDbContext db)
+    public UrlShortenerService(AppDbContext db, IAliasUtils aliasUtils)
     {
         _db = db;
+        _aliasUtils = aliasUtils;
     }
 
     public async Task<ShortenUrlResponse> ShortenAsync(ShortenUrlRequest request, string baseUrl)
     {
-        var alias = string.IsNullOrWhiteSpace(request.CustomAlias)
-            ? GenerateAlias()
-            : request.CustomAlias.Trim();
-
-        if (!IsThisThingValidOrNot(alias))
-            throw new ArgumentException("Alias may only contain letters, numbers, and hyphens (2–64 characters).");
-
-        var exists = await _db.ShortenedUrls.AnyAsync(u => u.Alias == alias);
-        if (exists)
-            throw new InvalidOperationException($"The alias '{alias}' is already taken.");
-
-        var entry = new ShortenedUrl
+        var hasCustomAlias = !string.IsNullOrWhiteSpace(request.CustomAlias);
+        if (!hasCustomAlias)
         {
-            Alias = alias,
-            FullUrl = request.FullUrl
-        };
+            return await ShortenWithGeneratedAliasAsync(request.FullUrl, baseUrl);
+        }
 
-        _db.ShortenedUrls.Add(entry);
-        await _db.SaveChangesAsync();
+        var customAlias = request.CustomAlias!.Trim();
+        ValidateAlias(customAlias);
 
-        return new ShortenUrlResponse
+        try
         {
-            Alias = alias,
-            FullUrl = request.FullUrl,
-            ShortUrl = $"{baseUrl}/{alias}"
-        };
+            return await SaveAliasAsync(customAlias, request.FullUrl, baseUrl);
+        }
+        catch (DbUpdateException exception) when (IsAliasUniqueViolation(exception))
+        {
+            throw new InvalidOperationException($"The alias '{customAlias}' is already taken.", exception);
+        }
     }
 
     public async Task<string?> GetFullUrlAsync(string alias)
@@ -87,26 +82,84 @@ public class UrlShortenerService : IUrlShortenerService
 
     public async Task<bool> DeleteAsync(string alias)
     {
-        var entry = await _db.ShortenedUrls.FirstOrDefaultAsync(u => u.Alias == alias);
-        if (entry is null)
-            return false;
+        var deletedCount = await _db.ShortenedUrls
+            .Where(u => u.Alias == alias)
+            .ExecuteDeleteAsync();
 
-        _db.ShortenedUrls.Remove(entry);
-        await _db.SaveChangesAsync();
-
-        return true;
+        return deletedCount > 0;
     }
 
-    private static string GenerateAlias()
+    private async Task<ShortenUrlResponse> ShortenWithGeneratedAliasAsync(string fullUrl, string baseUrl)
     {
-        return Guid.NewGuid().ToString();
+        for (var attempt = 0; attempt < MaxShortAliasAttempts; attempt++)
+        {
+            var alias = _aliasUtils.GenerateAlias();
+            ValidateAlias(alias);
+
+            try
+            {
+                return await SaveAliasAsync(alias, fullUrl, baseUrl);
+            }
+            catch (DbUpdateException exception) when (IsAliasUniqueViolation(exception))
+            {
+                // The unique database constraint is the authoritative collision check.
+            }
+        }
+
+        var fallbackAlias = _aliasUtils.GenerateFallbackAlias();
+        ValidateAlias(fallbackAlias);
+
+        try
+        {
+            return await SaveAliasAsync(fallbackAlias, fullUrl, baseUrl);
+        }
+        catch (DbUpdateException exception) when (IsAliasUniqueViolation(exception))
+        {
+            throw new InvalidOperationException("Unable to generate a unique alias after trying the fallback.", exception);
+        }
     }
 
-    private static bool IsThisThingValidOrNot(string alias)
+    private async Task<ShortenUrlResponse> SaveAliasAsync(string alias, string fullUrl, string baseUrl)
     {
-        if (alias.Length < 2 || alias.Length > 64)
-            return false;
+        var entry = new ShortenedUrl
+        {
+            Alias = alias,
+            FullUrl = fullUrl
+        };
 
-        return alias.All(c => char.IsLetterOrDigit(c) || c == '-');
+        _db.ShortenedUrls.Add(entry);
+        try
+        {
+            await _db.SaveChangesAsync();
+        }
+        catch
+        {
+            _db.Entry(entry).State = EntityState.Detached;
+            throw;
+        }
+
+        return new ShortenUrlResponse
+        {
+            Alias = alias,
+            FullUrl = fullUrl,
+            ShortUrl = $"{baseUrl}/{alias}"
+        };
+    }
+
+    private void ValidateAlias(string alias)
+    {
+        if (!_aliasUtils.IsThisThingValidOrNot(alias))
+        {
+            throw new ArgumentException("Alias may only contain letters, numbers, and hyphens (2–64 characters).");
+        }
+    }
+
+    private static bool IsAliasUniqueViolation(DbUpdateException exception)
+    {
+        return exception.InnerException is SqliteException
+        {
+            SqliteErrorCode: 19,
+            SqliteExtendedErrorCode: 2067
+        };
     }
 }
