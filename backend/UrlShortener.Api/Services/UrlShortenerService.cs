@@ -1,6 +1,7 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using UrlShortener.Api.Data;
+using UrlShortener.Api.Exceptions;
 using UrlShortener.Api.Models;
 
 namespace UrlShortener.Api.Services;
@@ -34,7 +35,7 @@ public class UrlShortenerService : IUrlShortenerService
         }
         catch (DbUpdateException exception) when (IsAliasUniqueViolation(exception))
         {
-            throw new InvalidOperationException($"The alias '{customAlias}' is already taken.", exception);
+            throw new AliasConflictException($"The alias '{customAlias}' is already taken.");
         }
     }
 
@@ -50,10 +51,10 @@ public class UrlShortenerService : IUrlShortenerService
     public async Task<PagedUrlListResponse> GetAllAsync(string baseUrl, int pageNum = 1, int pageSize = 10)
     {
         if (pageNum < 1)
-            throw new ArgumentException("pageNum must be 1 or greater.");
+            throw new InvalidRequestException("pageNum must be 1 or greater.");
 
         if (pageSize < 1)
-            throw new ArgumentException("pageSize must be 1 or greater.");
+            throw new InvalidRequestException("pageSize must be 1 or greater.");
 
         var query = _db.ShortenedUrls
             .AsNoTracking()
@@ -115,7 +116,7 @@ public class UrlShortenerService : IUrlShortenerService
         }
         catch (DbUpdateException exception) when (IsAliasUniqueViolation(exception))
         {
-            throw new InvalidOperationException("Unable to generate a unique alias after trying the fallback.", exception);
+            throw new AliasGenerationException("Unable to generate a unique alias after trying the fallback.");
         }
     }
 
@@ -150,7 +151,7 @@ public class UrlShortenerService : IUrlShortenerService
     {
         if (!_aliasUtils.IsThisThingValidOrNot(alias))
         {
-            throw new ArgumentException("Alias may only contain letters, numbers, and hyphens (2–64 characters).");
+            throw new InvalidRequestException("Alias may only contain letters, numbers, and hyphens (2–64 characters).");
         }
     }
 

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ShortenUrlResponse } from '../types/api';
 
 interface ResultBannerProps {
@@ -8,11 +8,30 @@ interface ResultBannerProps {
 
 export function ResultBanner({ result, onDismiss }: ResultBannerProps) {
   const [copied, setCopied] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
+
+  useEffect(() => {
+    if (!copied && !copyFailed) {
+      return;
+    }
+
+    const timeoutId = setTimeout(() => {
+      setCopied(false);
+      setCopyFailed(false);
+    }, 2000);
+
+    return () => clearTimeout(timeoutId);
+  }, [copied, copyFailed]);
 
   const copy = async () => {
-    await navigator.clipboard.writeText(result.shortUrl);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    setCopyFailed(false);
+    try {
+      await navigator.clipboard.writeText(result.shortUrl);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+      setCopyFailed(true);
+    }
   };
 
   return (
@@ -31,7 +50,7 @@ export function ResultBanner({ result, onDismiss }: ResultBannerProps) {
         </div>
         <div className="result-banner__actions">
           <button className="btn-secondary" onClick={copy} aria-label="Copy short URL">
-            {copied ? 'Copied!' : 'Copy'}
+            {copied ? 'Copied!' : copyFailed ? 'Copy failed' : 'Copy'}
           </button>
           <button className="btn-ghost" onClick={onDismiss} aria-label="Dismiss">
             ✕

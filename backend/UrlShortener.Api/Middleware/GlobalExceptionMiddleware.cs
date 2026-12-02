@@ -1,5 +1,5 @@
-using System.Net;
 using System.Text.Json;
+using UrlShortener.Api.Exceptions;
 
 namespace UrlShortener.Api.Middleware;
 
@@ -29,28 +29,16 @@ public class GlobalExceptionMiddleware
 
     private static async Task WriteErrorResponseAsync(HttpContext context, Exception ex)
     {
-        context.Response.ContentType = "application/json";
-
-        if (ex is ArgumentException || ex is InvalidOperationException)
+        var (statusCode, error) = ex switch
         {
-            context.Response.StatusCode = (int)HttpStatusCode.BadRequest;
-
-            var badRequestResponse = new
-            {
-                error = ex.Message
-            };
-
-            await context.Response.WriteAsync(JsonSerializer.Serialize(badRequestResponse));
-            return;
-        }
-
-        context.Response.StatusCode = (int)HttpStatusCode.InternalServerError;
-
-        var response = new
-        {
-            error = "An unexpected error occurred. Please try again later."
+            InvalidRequestException => (StatusCodes.Status400BadRequest, ex.Message),
+            AliasConflictException => (StatusCodes.Status400BadRequest, ex.Message),
+            _ => (StatusCodes.Status500InternalServerError,
+                "An unexpected error occurred. Please try again later.")
         };
 
-        await context.Response.WriteAsync(JsonSerializer.Serialize(response));
+        context.Response.StatusCode = statusCode;
+        context.Response.ContentType = "application/json";
+        await context.Response.WriteAsync(JsonSerializer.Serialize(new { error }));
     }
 }

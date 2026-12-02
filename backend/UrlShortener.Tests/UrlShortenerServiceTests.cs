@@ -2,6 +2,7 @@ using FluentAssertions;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using UrlShortener.Api.Data;
+using UrlShortener.Api.Exceptions;
 using UrlShortener.Api.Models;
 using UrlShortener.Api.Services;
 using Xunit;
@@ -53,7 +54,7 @@ public class UrlShortenerServiceTests : IDisposable
         var request = new ShortenUrlRequest
         {
             FullUrl = "https://example.com",
-            CustomAlias = "my-alias"
+            CustomAlias = "  my-alias  "
         };
 
         var result = await _sut.ShortenAsync(request, BaseUrl);
@@ -79,7 +80,7 @@ public class UrlShortenerServiceTests : IDisposable
         };
 
         await _sut.Invoking(s => s.ShortenAsync(secondRequest, BaseUrl))
-            .Should().ThrowAsync<InvalidOperationException>()
+            .Should().ThrowAsync<AliasConflictException>()
             .WithMessage("*duplicate*");
     }
 
@@ -97,7 +98,7 @@ public class UrlShortenerServiceTests : IDisposable
         };
 
         await _sut.Invoking(s => s.ShortenAsync(request, BaseUrl))
-            .Should().ThrowAsync<ArgumentException>();
+            .Should().ThrowAsync<InvalidRequestException>();
     }
 
     [Fact]
@@ -135,6 +136,30 @@ public class UrlShortenerServiceTests : IDisposable
 
         result.Alias.Should().Be("dddddddd-dddd-4ddd-8ddd-dddddddddddd");
         result.Alias.Should().HaveLength(36);
+        guids.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ShortenAsync_WhenFirstGeneratedAliasCollides_RetriesAndUsesNextAvailableAlias()
+    {
+        _db.ShortenedUrls.Add(new ShortenedUrl
+        {
+            Alias = "aaaaaaaaaaaa",
+            FullUrl = "https://existing.example"
+        });
+        await _db.SaveChangesAsync();
+
+        var guids = new Queue<Guid>(new[]
+        {
+            Guid.Parse("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
+            Guid.Parse("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb")
+        });
+        var sut = new UrlShortenerService(_db, new AliasUtils(() => guids.Dequeue()));
+
+        var result = await sut.ShortenAsync(
+            new ShortenUrlRequest { FullUrl = "https://new.example" }, BaseUrl);
+
+        result.Alias.Should().Be("bbbbbbbbbbbb");
         guids.Should().BeEmpty();
     }
 
@@ -178,6 +203,22 @@ public class UrlShortenerServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task GetAllAsync_ReturnsPartialLastPageAndEmptyResultsPastLastPage()
+    {
+        await _sut.ShortenAsync(new ShortenUrlRequest { FullUrl = "https://one.com", CustomAlias = "one" }, BaseUrl);
+        await _sut.ShortenAsync(new ShortenUrlRequest { FullUrl = "https://two.com", CustomAlias = "two" }, BaseUrl);
+        await _sut.ShortenAsync(new ShortenUrlRequest { FullUrl = "https://three.com", CustomAlias = "three" }, BaseUrl);
+
+        var lastPage = await _sut.GetAllAsync(BaseUrl, pageNum: 2, pageSize: 2);
+        var pastLastPage = await _sut.GetAllAsync(BaseUrl, pageNum: 3, pageSize: 2);
+
+        lastPage.Urls.Should().ContainSingle().Which.Alias.Should().Be("one");
+        lastPage.NumPages.Should().Be(2);
+        pastLastPage.Urls.Should().BeEmpty();
+        pastLastPage.NumPages.Should().Be(2);
+    }
+
+    [Fact]
     public async Task GetAllAsync_EachItemHasCorrectShortUrl()
     {
         await _sut.ShortenAsync(new ShortenUrlRequest { FullUrl = "https://example.com", CustomAlias = "abc" }, BaseUrl);
@@ -202,7 +243,7 @@ public class UrlShortenerServiceTests : IDisposable
     public async Task GetAllAsync_WithInvalidPageNum_ThrowsArgumentException(int pageNum, int pageSize)
     {
         await _sut.Invoking(s => s.GetAllAsync(BaseUrl, pageNum, pageSize))
-            .Should().ThrowAsync<ArgumentException>()
+            .Should().ThrowAsync<InvalidRequestException>()
             .WithMessage("*pageNum*");
     }
 
@@ -212,7 +253,7 @@ public class UrlShortenerServiceTests : IDisposable
     public async Task GetAllAsync_WithInvalidPageSize_ThrowsArgumentException(int pageNum, int pageSize)
     {
         await _sut.Invoking(s => s.GetAllAsync(BaseUrl, pageNum, pageSize))
-            .Should().ThrowAsync<ArgumentException>()
+            .Should().ThrowAsync<InvalidRequestException>()
             .WithMessage("*pageSize*");
     }
 

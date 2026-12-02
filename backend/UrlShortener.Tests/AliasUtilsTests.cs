@@ -8,6 +8,7 @@ public class AliasUtilsTests
 {
     [Theory]
     [InlineData("ab", true)]
+    [InlineData("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", true)]
     [InlineData("a", false)]
     [InlineData("bad alias", false)]
     [InlineData("bad/alias", false)]
