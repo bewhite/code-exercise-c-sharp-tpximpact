@@ -1,113 +1,179 @@
-## Coding Assessment Tasks
+# Snip — URL Shortener
 
-### Intro
-This is a URL shortener that has been created by a junior engineer. Your task is to review the solution, check that it works and find any errors they may have made as well as complete the fixes and TODOs listed below.
+A full-stack URL shortener with an ASP.NET Core 10 API, a React/TypeScript frontend, and SQLite persistence. The frontend provides a form to shorten URLs and a paginated list for viewing and deleting them.
 
-This solution has been pre-seeded with data in the database already.
+## Summary of changes to the original
+- Added pagination as requested in the TODOs.
+- Chose a framework MUI suitable for displaying a paginated table
+- Implemented alias generation. Deliberately avoided the temptation to hash the URL as this can cause unresolvable collisions. Instead
+truncate the first 12 characters from a GUID. This gives a balance between shortness and collisions. In case of collisions, retry
+twice then fall back to a GUID. In a scalable system I would make them even shorter but pregenerate them into a queue using encrypted
+values of a number sequence. The queue would prevent database-locking bottlenecks.
+- Added validation to the shorten form.
+- Disabled controls when operations take place.
+- Increased test coverage and error handling.
+- User-defined-exception handling in the middleware to obviate future boilerplate growth.
+- Upgrade .NET and Node to supported versions.
 
-Note that these are not necessarily in the order you will need to address them.
+## Further Suggested Improvements
+- Use MUI to display other UI elements with a shared style. I have left the CSS as is since it looks good as it is. However,
+I would avoid adding large amounts of CSS unless restricted to generic library elements
+- Switch to using a proper database.
+- Add caching using Redis to replace the database or as a layer above.
+- Make collision checking dynamic against the database during frontend validation via the API.
+- Add authentication and role-based authorisation if needed.
+- Filter list of URL's by user if needed. Requires schema change.
+- Filter list of URL's by alias and URL.
 
-### Fixes
+## Project structure
 
-- **Fix Delete Behaviour:** The client has reported strange behaviour whenc clicking on delete on a URL, investigate and fix the issue
-- **Generate Alias:** Implement the ```generateAlias``` function
-- **UI Implementation:** Build out the UI to display the URLs on the main page
+- `backend/UrlShortener.Api/` — ASP.NET Core Web API, EF Core, and SQLite.
+- `backend/UrlShortener.Tests/` — xUnit unit and integration tests.
+- `frontend/` — React, TypeScript, Vite, and frontend tests.
 
-### TODO
+## Requirements
 
-- Add paging for for the retrieval of the URLs
-- Sort URLs by their creation date
-- Create the Docker commands to run the solution
-- Replace this ReadMe with an appropriate one
+- .NET 10 SDK
+- Node.js 24 or later and npm
+- Docker (optional, for containerized setup)
 
----
+## Run locally
 
+Start the API from the repository root:
 
-# Snip – URL Shortener
-
-A full-stack URL shortener built with **C# / ASP.NET Core 8** (backend) and **React + TypeScript** (frontend), containerised with Docker.
-
----
-
-## Architecture
-
+```sh
+dotnet run --project backend/UrlShortener.Api/UrlShortener.Api.csproj --launch-profile http
 ```
-frontend/      React + TypeScript (Vite)
-backend/
-  UrlShortener.Api/      ASP.NET Core 8 Web API + SQLite (EF Core)
-  UrlShortener.Tests/    xUnit unit + integration tests
-docker-compose.yml       Orchestrates both services
+
+The API listens at `http://localhost:8080`; in Development, Swagger is available at `http://localhost:8080/swagger`.
+
+In a second terminal, start the frontend:
+
+```sh
+cd frontend
+npm ci
+npm run dev
 ```
 
-The frontend proxies API calls through Nginx in production, so there are no CORS concerns once containerised. In development, Vite's dev server proxies to the local API.
+Open `http://localhost:3000`. Vite proxies API requests to the local backend. The backend creates its SQLite database on startup; by default it is `urlshortener.db` in the API's working directory. Set the `DatabasePath` configuration value to use a different location.
 
----
+## Run with Docker
 
-## API reference
+The repository includes Dockerfiles for each service, but no Compose file. Build the images from the repository root:
 
-The API matches the provided `openapi.yaml` contract exactly.
+```sh
+docker build -t url-shortener-api ./backend
+docker build -t url-shortener-frontend ./frontend
+```
+
+Create a network and persistent database volume, then start both containers:
+
+```sh
+docker network create url-shortener
+docker volume create urlshortener-data
+docker run -d --name api --network url-shortener -p 8080:8080 -v urlshortener-data:/data url-shortener-api
+docker run -d --name frontend --network url-shortener -p 3000:80 url-shortener-frontend
+```
+
+Open `http://localhost:3000`. The frontend's Nginx server proxies API requests to the `api` container. The SQLite database is stored in the `urlshortener-data` volume. To stop and remove the containers, run `docker rm -f frontend api`; the named volume remains available for the next run.
+
+## API
 
 | Method | Path | Description |
-|--------|------|-------------|
-| `POST` | `/shorten` | Create a shortened URL |
-| `GET` | `/urls` | List all shortened URLs |
-| `GET` | `/{alias}` | Redirect to the full URL |
-| `DELETE` | `/{alias}` | Delete a shortened URL |
+| --- | --- | --- |
+| `POST` | `/shorten` | Create a shortened URL. Supply `fullUrl` and optionally `customAlias`. |
+| `GET` | `/urls?pageNum=1&pageSize=10` | List URLs, newest first, with pagination. |
+| `GET` | `/{alias}` | Redirect to the original URL. |
+| `DELETE` | `/{alias}` | Delete a shortened URL. |
 
-### POST /shorten
+### Response codes
 
-```json
-// Request
+| Endpoint | Status | Meaning |
+| --- | --- | --- |
+| `POST /shorten` | `201 Created` | URL shortened successfully. |
+| `POST /shorten` | `400 Bad Request` | Invalid request or alias, or the requested alias is already taken. |
+| `GET /urls` | `200 OK` | URL page returned successfully. |
+| `GET /urls` | `400 Bad Request` | `pageNum` or `pageSize` is less than 1. |
+| `GET /{alias}` | `302 Found` | Redirecting to the original URL. |
+| `GET /{alias}` | `404 Not Found` | No URL exists for the alias. |
+| `DELETE /{alias}` | `204 No Content` | URL deleted successfully. |
+| `DELETE /{alias}` | `404 Not Found` | No URL exists for the alias. |
+| Any endpoint | `500 Internal Server Error` | Unexpected server error. |
+
+### Create a short URL
+
+Send a `POST` request with the original URL and an optional custom alias:
+
+```http
+POST http://localhost:8080/shorten
+Content-Type: application/json
+
 {
   "fullUrl": "https://example.com/very/long/path",
-  "customAlias": "my-alias"   // optional
+  "customAlias": "my-alias"
 }
+```
 
-// Response 201
+Successful response (`201 Created`):
+
+```json
 {
+  "shortUrl": "http://localhost:8080/my-alias",
   "alias": "my-alias",
-  "fullUrl": "https://example.com/very/long/path",
-  "shortUrl": "http://localhost:8080/my-alias"
+  "fullUrl": "https://example.com/very/long/path"
 }
 ```
 
-Returns `400` if the URL is invalid, the alias is malformed, or the alias is already taken.
+### List shortened URLs
 
-### GET /urls
+Use `pageNum` and `pageSize` to select a page. Results are ordered newest first.
 
-```json
-// Response 200
-[
-  {
-    "alias": "my-alias",
-    "fullUrl": "https://example.com/very/long/path",
-    "shortUrl": "http://localhost:8080/my-alias"
-  }
-]
+```http
+GET http://localhost:8080/urls?pageNum=1&pageSize=10
 ```
 
-### GET /{alias}
+Response (`200 OK`):
 
-Returns `302 Redirect` to the full URL, or `404` if the alias doesn't exist.
+```json
+{
+  "urls": [
+    {
+      "alias": "my-alias",
+      "fullUrl": "https://example.com/very/long/path",
+      "shortUrl": "http://localhost:8080/my-alias"
+    }
+  ],
+  "numPages": 1
+}
+```
 
-### DELETE /{alias}
+### Redirect and delete
 
-Returns `204 No Content` on success, `404` if alias not found.
+Opening the short URL redirects to the original URL (`302 Found`):
 
----
+```http
+GET http://localhost:8080/my-alias
+```
 
-## Design decisions & assumptions
+Delete an alias (`204 No Content` on success):
 
-**Persistence** — SQLite via EF Core. Zero-dependency, file-based, and entirely sufficient for this exercise. The database file path is configurable via `DatabasePath` in `appsettings.json` or an environment variable, and is volume-mounted in Docker so data survives container restarts.
+```http
+DELETE http://localhost:8080/my-alias
+```
 
-**Alias validation** — Aliases must be 2–64 characters, containing only letters, numbers, and hyphens. This mirrors typical URL shortener conventions and avoids characters that are awkward in URLs.
+If `customAlias` is omitted when shortening, the API generates one. Aliases must be 2–64 ASCII letters, digits, or hyphens; custom aliases are trimmed before validation. Middleware-generated errors use a JSON object with an `error` field; framework request-validation errors may use ASP.NET Core's validation response format.
 
-**Random alias generation** — 
+## Tests
 
-**Error handling** — A global exception middleware catches unhandled exceptions and returns a clean JSON `{ "error": "..." }` envelope. Domain errors (duplicate alias, invalid input) are surfaced as typed exceptions from the service layer, translated to 400s in the controller.
+Run backend tests from the repository root:
 
-**Testing** — The backend has both unit tests (service layer, in-memory EF) and integration tests (`WebApplicationFactory` + in-memory EF, full HTTP stack). The frontend has component tests (React Testing Library) and service layer tests (mocked fetch).
+```sh
+dotnet test backend/UrlShortener.sln
+```
 
-**Frontend** — Intentionally lightweight: a custom hook (`useUrlShortener`) owns all state and API interaction; components are purely presentational. No external state management library is needed at this scale.
+Run frontend tests and a production build from `frontend/`:
 
-**CORS** — Allowed origins are configured in `appsettings.json`. In the Docker Compose setup, the Nginx reverse proxy means the frontend and API appear on the same origin to the browser, so CORS is only relevant in local development.
+```sh
+npm test
+npm run build
+```

@@ -112,6 +112,19 @@ public class UrlsControllerIntegrationTests : IClassFixture<WebApplicationFactor
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
+    [Fact]
+    public async Task Post_Shorten_CurrentDomainUrl_Returns400()
+    {
+        var client = CreateClient();
+
+        var response = await client.PostAsJsonAsync("/shorten", new
+        {
+            fullUrl = "https://LOCALHOST:8443/some-path"
+        });
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
     // --- GET /{alias} (redirect) ---
 
     [Fact]
@@ -134,6 +147,25 @@ public class UrlsControllerIntegrationTests : IClassFixture<WebApplicationFactor
         var response = await client.GetAsync("/unknown-alias-xyz");
 
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task Get_Alias_CurrentDomainTarget_Returns400()
+    {
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.ShortenedUrls.Add(new ShortenedUrl
+            {
+                Alias = "self-redirect",
+                FullUrl = "https://localhost:8443/some-path"
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var response = await CreateClient().GetAsync("/self-redirect");
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
     // --- GET /urls ---

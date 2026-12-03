@@ -4,5 +4,5 @@ public interface IAliasUtils
 {
     string GenerateAlias();
     string GenerateFallbackAlias();
-    bool IsThisThingValidOrNot(string alias);
+    bool IsAliasValid(string alias);
 }

@@ -64,7 +64,7 @@ public class UrlShortenerServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task ShortenAsync_WithDuplicateAlias_ThrowsInvalidOperationException()
+    public async Task ShortenAsync_WithDuplicateAlias_ThrowsAliasConflictException()
     {
         var request = new ShortenUrlRequest
         {
@@ -86,10 +86,10 @@ public class UrlShortenerServiceTests : IDisposable
 
     [Theory]
     [InlineData("a")]          // too short (1 char)
-    [InlineData("this-alias-is-way-too-long-to-be-accepted-by-the-service-because-it-exceeds-64-characters")]
+    [InlineData("01234567890123456789012345678901234567890123456789012345678901234")]
     [InlineData("bad alias")]  // contains space
     [InlineData("bad/alias")]  // contains slash
-    public async Task ShortenAsync_WithInvalidAlias_ThrowsArgumentException(string alias)
+    public async Task ShortenAsync_WithInvalidAlias_ThrowsInvalidRequestException(string alias)
     {
         var request = new ShortenUrlRequest
         {
@@ -240,7 +240,7 @@ public class UrlShortenerServiceTests : IDisposable
     [Theory]
     [InlineData(0, 10)]
     [InlineData(-1, 10)]
-    public async Task GetAllAsync_WithInvalidPageNum_ThrowsArgumentException(int pageNum, int pageSize)
+    public async Task GetAllAsync_WithInvalidPageNum_ThrowsInvalidRequestException(int pageNum, int pageSize)
     {
         await _sut.Invoking(s => s.GetAllAsync(BaseUrl, pageNum, pageSize))
             .Should().ThrowAsync<InvalidRequestException>()
@@ -250,7 +250,7 @@ public class UrlShortenerServiceTests : IDisposable
     [Theory]
     [InlineData(1, 0)]
     [InlineData(1, -1)]
-    public async Task GetAllAsync_WithInvalidPageSize_ThrowsArgumentException(int pageNum, int pageSize)
+    public async Task GetAllAsync_WithInvalidPageSize_ThrowsInvalidRequestException(int pageNum, int pageSize)
     {
         await _sut.Invoking(s => s.GetAllAsync(BaseUrl, pageNum, pageSize))
             .Should().ThrowAsync<InvalidRequestException>()

@@ -20,13 +20,13 @@ public sealed class AliasUtils : IAliasUtils
         return _newGuid().ToString();
     }
 
-    public bool IsThisThingValidOrNot(string alias)
+    public bool IsAliasValid(string alias)
     {
         if (alias.Length < 2 || alias.Length > 64)
         {
             return false;
         }
 
-        return alias.All(c => char.IsLetterOrDigit(c) || c == '-');
+        return alias.All(c => char.IsAsciiLetterOrDigit(c) || c == '-');
     }
 }

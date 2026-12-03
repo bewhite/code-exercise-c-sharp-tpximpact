@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using UrlShortener.Api.Exceptions;
 using UrlShortener.Api.Models;
 using UrlShortener.Api.Services;
 
@@ -22,6 +23,7 @@ public class UrlsController : ControllerBase
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Shorten([FromBody] ShortenUrlRequest request)
     {
+        RejectCurrentDomainUrl(request.FullUrl);
         var baseUrl = GetBaseUrl();
         var result = await _service.ShortenAsync(request, baseUrl);
 
@@ -42,6 +44,7 @@ public class UrlsController : ControllerBase
     // GET /{alias}  — redirect
     [HttpGet("{alias}")]
     [ProducesResponseType(StatusCodes.Status302Found)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> RedirectToUrl(string alias)
     {
@@ -49,6 +52,7 @@ public class UrlsController : ControllerBase
         if (fullUrl is null)
             return NotFound(new { error = $"No URL found for alias '{alias}'." });
 
+        RejectCurrentDomainUrl(fullUrl);
         return Redirect(fullUrl);
     }
 
@@ -68,5 +72,14 @@ public class UrlsController : ControllerBase
     private string GetBaseUrl()
     {
         return $"{Request.Scheme}://{Request.Host}";
+    }
+
+    private void RejectCurrentDomainUrl(string targetUrl)
+    {
+        if (Uri.TryCreate(targetUrl, UriKind.Absolute, out var targetUri)
+            && string.Equals(targetUri.Host, Request.Host.Host, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidRequestException("The target URL must not use this service's domain.");
+        }
     }
 }

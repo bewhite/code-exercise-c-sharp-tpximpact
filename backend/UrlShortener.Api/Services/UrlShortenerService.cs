@@ -149,7 +149,7 @@ public class UrlShortenerService : IUrlShortenerService
 
     private void ValidateAlias(string alias)
     {
-        if (!_aliasUtils.IsThisThingValidOrNot(alias))
+        if (!_aliasUtils.IsAliasValid(alias))
         {
             throw new InvalidRequestException("Alias may only contain letters, numbers, and hyphens (2–64 characters).");
         }

@@ -8,15 +8,17 @@ public class AliasUtilsTests
 {
     [Theory]
     [InlineData("ab", true)]
-    [InlineData("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", true)]
+    [InlineData("0123456789012345678901234567890123456789012345678901234567890123", true)]
     [InlineData("a", false)]
     [InlineData("bad alias", false)]
     [InlineData("bad/alias", false)]
-    [InlineData("this-alias-is-way-too-long-to-be-accepted-by-the-service-because-it-exceeds-64-characters", false)]
-    public void IsThisThingValidOrNot_ValidatesAlias(string alias, bool expected)
+    [InlineData("café", false)]
+    [InlineData("１２", false)]
+    [InlineData("01234567890123456789012345678901234567890123456789012345678901234", false)]
+    public void IsAliasValid_ValidatesAlias(string alias, bool expected)
     {
         var sut = new AliasUtils();
 
-        sut.IsThisThingValidOrNot(alias).Should().Be(expected);
+        sut.IsAliasValid(alias).Should().Be(expected);
     }
 }
